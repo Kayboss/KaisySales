@@ -255,9 +255,11 @@ const Customers = () => {
     setModalOpen(true);
   };
 
+  const normalName = (v) => (v || '').trim().toLowerCase();
+  const normalPhone = (v) => (v || '').replace(/[^\d+]/g, '');
+
   const handleSave = async (e) => {
     e.preventDefault();
-    setSaving(true);
     const payload = {
       name: sanitizeInput(form.name, 100),
       email: sanitizeInput(form.email, 100),
@@ -265,6 +267,23 @@ const Customers = () => {
       location: sanitizeInput(form.location, 200),
       notes: sanitizeInput(form.notes, 500),
     };
+
+    const nameKey = normalName(payload.name);
+    const phoneKey = normalPhone(payload.phone);
+    const nameClash = customers.find(c => String(c.id) !== String(editId) && normalName(c.name) === nameKey);
+    if (nameClash) {
+      alert(`A customer named "${nameClash.name}" already exists. Use a different name, or open that customer instead.`);
+      return;
+    }
+    const phoneClash = phoneKey
+      ? customers.find(c => String(c.id) !== String(editId) && normalPhone(c.phone) && normalPhone(c.phone) === phoneKey)
+      : null;
+    if (phoneClash) {
+      alert(`This phone number is already saved for "${phoneClash.name}". Use a different number, or open that customer instead.`);
+      return;
+    }
+
+    setSaving(true);
     try {
       if (editId) {
         await updateCustomer(editId, payload);
@@ -275,6 +294,7 @@ const Customers = () => {
       await load();
     } catch (error) {
       console.error('Failed to save customer', error);
+      alert('Failed to save customer. Please try again.');
     } finally {
       setSaving(false);
     }

@@ -47,6 +47,7 @@ export const buildOutstandingRows = (invoices = [], income = []) => {
       const items = Array.isArray(invoice.items) ? invoice.items.filter(i => !i.type) : [];
       return {
         customer: invoice.customer || 'Unknown',
+        customerId: invoice.customerId ?? null,
         invoiceId: invoice.id,
         service: items[0]?.name || `Invoice #${invoice.id}`,
         date: invoice.date || '',
@@ -63,11 +64,14 @@ export const buildOutstandingRows = (invoices = [], income = []) => {
 export const summariseByCustomer = (rows = []) => {
   const grouped = {};
   rows.forEach(row => {
-    if (!grouped[row.customer]) grouped[row.customer] = [];
-    grouped[row.customer].push(row);
+    const key = row.customerId != null ? `id:${row.customerId}` : `name:${row.customer}`;
+    if (!grouped[key]) grouped[key] = { customerId: row.customerId ?? null, name: row.customer, rows: [] };
+    grouped[key].rows.push(row);
+    if (!grouped[key].name && row.customer) grouped[key].name = row.customer;
   });
-  return Object.entries(grouped)
-    .map(([name, items]) => ({
+  return Object.values(grouped)
+    .map(({ customerId, name, rows: items }) => ({
+      customerId,
       name,
       count: items.length,
       total: items.reduce((s, r) => s + r.balance, 0),

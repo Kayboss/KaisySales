@@ -262,11 +262,11 @@ const IncomeTracking = () => {
   const [editId, setEditId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [incomeForm, setIncomeForm] = useState({
-    clientName: '', amount: '', platformFee: '', netAmount: '',
+    clientName: '', customerId: null, amount: '', platformFee: '', netAmount: '',
     platformTag: 'direct', milestoneLabel: '', paymentDate: '', notes: '', category: '',
   });
   const [recurForm, setRecurForm] = useState({
-    clientName: '', amount: '', frequency: 'monthly', nextDueDate: '', category: '',
+    clientName: '', customerId: null, amount: '', frequency: 'monthly', nextDueDate: '', category: '',
   });
   const [recurModal, setRecurModal] = useState(false);
   const [recurEditId, setRecurEditId] = useState(null);
@@ -617,12 +617,19 @@ const IncomeTracking = () => {
             <form onSubmit={handleSaveIncome}>
               <Label>Client</Label>
               {customers.length > 0 ? (
-                <Select value={incomeForm.clientName} onChange={e => setIncomeForm(f => ({ ...f, clientName: e.target.value }))} autoFocus>
+                <Select
+                  value={incomeForm.customerId ? String(incomeForm.customerId) : ''}
+                  onChange={e => {
+                    const selected = customers.find(c => String(c.id) === e.target.value);
+                    setIncomeForm(f => ({ ...f, clientName: selected?.name || '', customerId: selected?.id || null }));
+                  }}
+                  autoFocus
+                >
                   <option value="">-- Select a customer --</option>
-                  {customers.map(c => <option key={c.id} value={c.name}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
+                  {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
                 </Select>
               ) : (
-                <Input value={incomeForm.clientName} onChange={e => setIncomeForm(f => ({ ...f, clientName: e.target.value }))} placeholder="Client name" autoFocus />
+                <Input value={incomeForm.clientName} onChange={e => setIncomeForm(f => ({ ...f, clientName: e.target.value, customerId: null }))} placeholder="Client name" autoFocus />
               )}
               {services.length > 0 && (
                 <CatalogPicker services={services} onPick={s => setIncomeForm(f => ({ ...f, amount: String(s.price || ''), netAmount: calcNet(s.price || '', f.platformFee), milestoneLabel: s.name || '', category: s.category || '' }))} />
@@ -752,12 +759,20 @@ const IncomeTracking = () => {
             <form onSubmit={handleSaveRecur}>
               <Label>Client *</Label>
               {customers.length > 0 ? (
-                <Select required value={recurForm.clientName} onChange={e => setRecurForm(f => ({ ...f, clientName: e.target.value }))} autoFocus>
+                <Select
+                  required
+                  value={recurForm.customerId ? String(recurForm.customerId) : ''}
+                  onChange={e => {
+                    const selected = customers.find(c => String(c.id) === e.target.value);
+                    setRecurForm(f => ({ ...f, clientName: selected?.name || '', customerId: selected?.id || null }));
+                  }}
+                  autoFocus
+                >
                   <option value="">-- Select a customer --</option>
-                  {customers.map(c => <option key={c.id} value={c.name}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
+                  {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
                 </Select>
               ) : (
-                <Input required value={recurForm.clientName} onChange={e => setRecurForm(f => ({ ...f, clientName: e.target.value }))} placeholder="Monthly retainer client" autoFocus />
+                <Input required value={recurForm.clientName} onChange={e => setRecurForm(f => ({ ...f, clientName: e.target.value, customerId: null }))} placeholder="Monthly retainer client" autoFocus />
               )}
               {services.length > 0 && (
                 <CatalogPicker services={services} onPick={s => setRecurForm(f => ({ ...f, amount: String(s.price || ''), category: s.category || '' }))} />

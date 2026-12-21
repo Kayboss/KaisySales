@@ -308,15 +308,16 @@ const AutomatedReporting = () => {
     // here made this table's totals exceed the page's own Total Revenue.
     data.invoices.filter(inv => inv.status?.toLowerCase() === 'paid').forEach(inv => {
       const name = (inv.customer || '').trim() || 'Unknown';
-      if (!grouped[name]) grouped[name] = { name, revenue: 0, cost: 0, invoices: 0 };
+      const key = inv.storeId != null ? `id:${inv.storeId}` : `name:${name.toLowerCase()}`;
+      if (!grouped[key]) grouped[key] = { name, revenue: 0, cost: 0, invoices: 0 };
       // Metadata markers written by Invoices.jsx carry no name or quantity and
       // contribute no cost, but they must not be priced as real line items.
       const lineCost = Array.isArray(inv.items)
         ? inv.items.reduce((acc, li) => acc + (li.type ? 0 : (inventoryCost[li.name] || 0) * (parseInt(li.quantity) || 1)), 0)
         : 0;
-      grouped[name].revenue += parseAmount(inv.amount || inv.totalAmount);
-      grouped[name].cost += lineCost;
-      grouped[name].invoices += 1;
+      grouped[key].revenue += parseAmount(inv.amount || inv.totalAmount);
+      grouped[key].cost += lineCost;
+      grouped[key].invoices += 1;
     });
     return Object.values(grouped)
       .map(g => ({ ...g, profit: g.revenue - g.cost, margin: g.revenue > 0 ? ((g.revenue - g.cost) / g.revenue) * 100 : 0 }))

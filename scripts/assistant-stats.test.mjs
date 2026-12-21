@@ -149,7 +149,7 @@ test('outstanding uses buildOutstandingRows: settled invoices are excluded', () 
   const stats = buildStatsByScope(records);
   assert.equal(stats['this month'].outstandingTotal, 300);
   assert.deepEqual(stats['this month'].outstandingByCustomer, [
-    { name: 'Ama', count: 1, total: 300, oldest: '2026-09-01' },
+    { customerId: null, name: 'Ama', count: 1, total: 300, oldest: '2026-09-01' },
   ]);
 });
 

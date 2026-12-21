@@ -532,8 +532,13 @@ const CustomerDetail = () => {
   }
 
   const name = customer.name;
-  const customerIncome = income.filter(i => (i.clientName || '').trim().toLowerCase() === name.trim().toLowerCase());
-  const customerInvoices = invoices.filter(inv => (inv.customer || '').trim().toLowerCase() === name.trim().toLowerCase());
+  const nameKey = (name || '').trim().toLowerCase();
+  const sameCustomerId = (value) => value != null && String(value) === String(customer.id);
+  const sameName = (value) => (value || '').trim().toLowerCase() === nameKey;
+  const matchesCustomer = (row, idKey, nameKeyField) =>
+    sameCustomerId(row?.[idKey]) || (row?.[idKey] == null && sameName(row?.[nameKeyField]));
+  const customerIncome = income.filter(i => matchesCustomer(i, 'customerId', 'clientName'));
+  const customerInvoices = invoices.filter(inv => matchesCustomer(inv, 'customerId', 'customer'));
 
   const servicesOf = (inv) => {
     if (!Array.isArray(inv.items) || inv.items.length === 0) return [];
@@ -731,6 +736,7 @@ const CustomerDetail = () => {
     try {
       const created = await createInvoice({
         customer: sanitizeInput(name, 100),
+        customerId: customer.id,
         customerLocation: customer.location || '',
         date: svcForm.date || todayISO(),
         quantity: totalQty,
@@ -743,6 +749,7 @@ const CustomerDetail = () => {
       if (isPaid && created?.id) {
         await createServiceIncome({
           client_name: sanitizeInput(name, 100),
+          customerId: customer.id,
           amount: total,
           platform_fee: 0,
           net_amount: total,
@@ -776,6 +783,7 @@ const CustomerDetail = () => {
     try {
       await createServiceIncome({
         client_name: sanitizeInput(name, 100),
+        customerId: customer.id,
         amount: payAmt,
         platform_fee: 0,
         net_amount: payAmt,
@@ -810,15 +818,30 @@ const CustomerDetail = () => {
 
   const handleSaveCustomer = async (e) => {
     e.preventDefault();
+    const payload = {
+      name: sanitizeInput(custForm.name, 100),
+      email: sanitizeInput(custForm.email, 100),
+      phone: sanitizeInput(custForm.phone, 30),
+      location: sanitizeInput(custForm.location, 200),
+      notes: sanitizeInput(custForm.notes, 500),
+    };
+    const nameKey = (payload.name || '').trim().toLowerCase();
+    const phoneKey = (payload.phone || '').replace(/[^\d+]/g, '');
+    const nameClash = customers.find(c => String(c.id) !== String(customer.id) && (c.name || '').trim().toLowerCase() === nameKey);
+    if (nameClash) {
+      alert(`A customer named "${nameClash.name}" already exists. Use a different name, or open that customer instead.`);
+      return;
+    }
+    const phoneClash = phoneKey
+      ? customers.find(c => String(c.id) !== String(customer.id) && (c.phone || '').replace(/[^\d+]/g, '') === phoneKey)
+      : null;
+    if (phoneClash) {
+      alert(`This phone number is already saved for "${phoneClash.name}". Use a different number, or open that customer instead.`);
+      return;
+    }
     setSavingEdit(true);
     try {
-      await updateCustomer(customer.id, {
-        name: sanitizeInput(custForm.name, 100),
-        email: sanitizeInput(custForm.email, 100),
-        phone: sanitizeInput(custForm.phone, 30),
-        location: sanitizeInput(custForm.location, 200),
-        notes: sanitizeInput(custForm.notes, 500),
-      });
+      await updateCustomer(customer.id, payload);
       setShowEditCustomer(false);
       await load();
     } catch (error) {
@@ -895,6 +918,7 @@ const CustomerDetail = () => {
       if (editInc.kind === 'income' || editInc.kind === 'payment') {
         await updateServiceIncome(editInc.raw.id, {
           client_name: sanitizeInput(name, 100),
+          customerId: customer.id,
           amount,
           net_amount: amount,
           platform_fee: editInc.raw.platformFee || 0,
@@ -947,6 +971,7 @@ const CustomerDetail = () => {
 
         await updateInvoice(editInc.raw.id, {
           customer: sanitizeInput(name, 100),
+          customerId: customer.id,
           date: incForm.date || todayISO(),
           quantity: items.length,
           unitPrice: items.length ? round2(itemTotal / items.reduce((s, i) => s + (parseInt(i.quantity) || 1), 0)) : 0,
@@ -959,6 +984,7 @@ const CustomerDetail = () => {
           if (gap > 0) {
             await createServiceIncome({
               client_name: sanitizeInput(name, 100),
+              customerId: customer.id,
               amount: gap,
               platform_fee: 0,
               net_amount: gap,

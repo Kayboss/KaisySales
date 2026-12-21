@@ -7,6 +7,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { fetchStores, createStore, updateStore, deleteStore, fetchInvoices } from '../../services/api';
 import { useSettingsStore } from '../../store/settingsStore';
 import { formatCurrency } from '../../utils/currency';
+import { sanitizeInput } from '../../utils/sanitize';
 import Skeleton from '../../components/ui/Skeleton';
 import SkeletonCards from '../../components/ui/SkeletonCards';
 import SkeletonScreen from '../../components/ui/SkeletonScreen';
@@ -223,9 +224,8 @@ const RetailStores = () => {
       setStores(data);
       const counts = {};
       allInvoices.forEach(inv => {
-        if (inv.customer) {
-          counts[inv.customer] = (counts[inv.customer] || 0) + 1;
-        }
+        const key = inv.storeId != null ? `id:${inv.storeId}` : ((inv.customer || '').trim() ? `name:${(inv.customer || '').trim().toLowerCase()}` : null);
+        if (key) counts[key] = (counts[key] || 0) + 1;
       });
       setStoreInvoiceCounts(counts);
     } catch (error) {
@@ -240,12 +240,29 @@ const RetailStores = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    const name = sanitizeInput(formData.name, 100).trim();
+    const phone = sanitizeInput(formData.phone, 30).trim();
     const storePayload = {
       ...formData,
+      name,
+      phone,
       status: 'Active'
     };
-    
+    const nameKey = name.toLowerCase();
+    const phoneKey = phone.replace(/[^\d+]/g, '');
+    const nameClash = stores.find(s => (!isEditing || String(s.id) !== String(editId)) && (s.name || '').trim().toLowerCase() === nameKey);
+    if (nameClash) {
+      alert(`A store named "${nameClash.name}" already exists. Use a different name, or open that store instead.`);
+      return;
+    }
+    const phoneClash = phoneKey
+      ? stores.find(s => (!isEditing || String(s.id) !== String(editId)) && (s.phone || '').replace(/[^\d+]/g, '') === phoneKey)
+      : null;
+    if (phoneClash) {
+      alert(`This phone number is already saved for "${phoneClash.name}". Use a different number, or open that store instead.`);
+      return;
+    }
+    setSaving(true);
     try {
       if (isEditing) {
         await updateStore(editId, storePayload);
@@ -299,7 +316,10 @@ const RetailStores = () => {
     setSelectedStore(store);
     try {
       const allInvoices = await fetchInvoices();
-      const filtered = allInvoices.filter(inv => inv.customer === store.name);
+      const filtered = allInvoices.filter(inv =>
+        (inv.storeId != null && String(inv.storeId) === String(store.id)) ||
+        (inv.storeId == null && (inv.customer || '').trim().toLowerCase() === (store.name || '').trim().toLowerCase())
+      );
       setHistoryInvoices(filtered);
       setIsHistoryModalOpen(true);
     } catch (error) {
@@ -469,11 +489,14 @@ const RetailStores = () => {
               >
                 View Invoice History →
               </span>
-              {storeInvoiceCounts[store.name] > 0 && (
-                <span style={{ background: '#6F240A', color: 'white', borderRadius: '999px', padding: '0.15rem 0.5rem', fontSize: '0.75rem', fontWeight: 700 }}>
-                  {storeInvoiceCounts[store.name]} invoice{storeInvoiceCounts[store.name] !== 1 ? 's' : ''}
-                </span>
-              )}
+              {(() => {
+                const count = storeInvoiceCounts[`id:${store.id}`] ?? storeInvoiceCounts[`name:${(store.name || '').trim().toLowerCase()}`] ?? 0;
+                return count > 0 ? (
+                  <span style={{ background: '#6F240A', color: 'white', borderRadius: '999px', padding: '0.15rem 0.5rem', fontSize: '0.75rem', fontWeight: 700 }}>
+                    {count} invoice{count !== 1 ? 's' : ''}
+                  </span>
+                ) : null;
+              })()}
             </div>
           </StoreCard>
         ))}

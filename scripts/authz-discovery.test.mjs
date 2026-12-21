@@ -135,7 +135,7 @@ test('the live schema is still discovered in full', () => {
   const { tables, functions } = discover(ROOT);
 
   assert.equal(tables.length, 26, `discovered ${tables.length} tables: ${tables.join(', ')}`);
-  assert.equal(functions.size, 48, `discovered ${functions.size} functions`);
+  assert.equal(functions.size, 50, `discovered ${functions.size} functions`);
 
   for (const table of [
     'profiles', 'sales', 'invoices', 'expenses', 'customers', 'categories',

@@ -429,7 +429,7 @@ const Invoices = () => {
   const [loading, setLoading] = useState(true);
 
   const [formData, setFormData] = useState({
-    customer: '', customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: ''
+    customer: '', storeId: null, customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: ''
   });
 
   const [statusFilter, setStatusFilter] = useState('all');
@@ -548,6 +548,7 @@ const Invoices = () => {
     
     const invoicePayload = {
       customer: sanitizeInput(formData.customer, 100),
+      storeId: formData.storeId || null,
       customerLocation: sanitizeInput(formData.customerLocation, 200),
       date: formData.date,
       quantity: totalQty,
@@ -620,6 +621,7 @@ const Invoices = () => {
       : [{ name: '', quantity: invoice.quantity || 1, unitPrice: invoice.unitPrice || parseFloat(invoice.amount.replace(/[^\d.-]/g, '')) }];
     setFormData({
       customer: invoice.customer,
+      storeId: invoice.storeId || null,
       customerLocation: invoice.customerLocation || '',
       date: invoice.date,
       items: finalItems,
@@ -704,7 +706,7 @@ const Invoices = () => {
     setIsModalOpen(false);
     setIsEditing(false);
     setEditId(null);
-    setFormData({ customer: '', customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: '' });
+    setFormData({ customer: '', storeId: null, customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: '' });
   };
 
   const handleExport = () => {
@@ -775,15 +777,15 @@ const Invoices = () => {
             ) : (
               <select 
                 required 
-                value={formData.customer}
+                value={formData.storeId ? String(formData.storeId) : ''}
                 onChange={e => {
-                  const selected = stores.find(s => s.name === e.target.value);
-                  setFormData({...formData, customer: e.target.value, customerLocation: selected?.location || ''});
+                  const selected = stores.find(s => String(s.id) === e.target.value);
+                  setFormData({...formData, customer: selected?.name || '', storeId: selected?.id || null, customerLocation: selected?.location || ''});
                 }}
               >
                 <option value="">-- Select a store --</option>
                 {stores.map(store => (
-                  <option key={store.id} value={store.name}>{store.name}</option>
+                  <option key={store.id} value={String(store.id)}>{store.name}</option>
                 ))}
               </select>
             )}

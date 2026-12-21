@@ -423,7 +423,7 @@ const ServiceInvoices = () => {
   const prevStatus = useRef('pending');
 
   const [formData, setFormData] = useState({
-    customer: '', customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }],
+    customer: '', customerId: null, customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }],
     status: 'pending', discount: 0, notes: '',
   });
 
@@ -584,6 +584,7 @@ const ServiceInvoices = () => {
 
     const invoicePayload = {
       customer: sanitizeInput(formData.customer, 100),
+      customerId: formData.customerId || null,
       customerLocation: sanitizeInput(formData.customerLocation, 200),
       date: formData.date,
       quantity: totalQty,
@@ -683,6 +684,7 @@ const ServiceInvoices = () => {
     prevStatus.current = invoice.status;
     setFormData({
       customer: invoice.customer,
+      customerId: invoice.customerId || null,
       customerLocation: invoice.customerLocation || '',
       date: invoice.date,
       items: finalItems,
@@ -855,9 +857,13 @@ const ServiceInvoices = () => {
         mergedItems.push({ name: 'Service charge', quantity: parseInt(inv.quantity) || 1, unitPrice: numOf(inv.unitPrice) });
       }
     });
+    const selectedCustomerId = selectedInvoices.find(inv => inv.customerId != null)?.customerId
+      || customers.find(c => (c.name || '').trim().toLowerCase() === selectedCustomer.trim().toLowerCase())?.id
+      || null;
     setPreviewInvoice({
       id: 'COMBINED',
       customer: selectedCustomer,
+      customerId: selectedCustomerId,
       customerLocation: selectedInvoices[0].customerLocation || '',
       date: new Date().toISOString().slice(0, 10),
       amount: `${formatCurrency(mergedTotal)}`,
@@ -880,7 +886,7 @@ const ServiceInvoices = () => {
     setSizeMode(false);
     setSizeLines([freshSizeLine()]);
     setSizeRate(0);
-    setFormData({ customer: '', customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: '' });
+    setFormData({ customer: '', customerId: null, customerLocation: '', date: '', items: [{ name: '', quantity: 1, unitPrice: '' }], status: 'pending', discount: 0, notes: '' });
   };
 
   if (loading) {
@@ -935,12 +941,17 @@ const ServiceInvoices = () => {
                 <a href="/customers" style={{ color: '#6F240A', fontWeight: 700 }}>Add a customer first</a>.
               </div>
             ) : (
-              <select required value={formData.customer} onChange={e => {
-                const selected = customers.find(c => c.name === e.target.value);
-                setFormData({...formData, customer: e.target.value, customerLocation: selected?.location || ''});
+              <select required value={formData.customerId ? String(formData.customerId) : ''} onChange={e => {
+                const selected = customers.find(c => String(c.id) === e.target.value);
+                setFormData({
+                  ...formData,
+                  customer: selected?.name || '',
+                  customerId: selected?.id || null,
+                  customerLocation: selected?.location || '',
+                });
               }}>
                 <option value="">-- Select a customer --</option>
-                {customers.map(c => <option key={c.id} value={c.name}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
+                {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
               </select>
             )}
           </FormGroup>

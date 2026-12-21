@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import styled from 'styled-components';
 import { Download, DollarSign, TrendingUp, TrendingDown, PieChart, Users, Search } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, BarChart, Bar, PieChart as RPieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
@@ -370,31 +370,58 @@ const ServiceReporting = () => {
     [customers, searchTerm],
   );
 
+  const customerById = useMemo(() => new Map(customers.map(c => [String(c.id), c])), [customers]);
+  const customerByName = useMemo(() => new Map(customers.map(c => [(c.name || '').trim().toLowerCase(), c])), [customers]);
+  const resolveCustomer = useCallback((row) => {
+    if (row?.customerId != null && customerById.has(String(row.customerId))) return customerById.get(String(row.customerId));
+    const key = (row?.clientName || row?.customer || '').trim().toLowerCase();
+    if (key && customerByName.has(key)) return customerByName.get(key);
+    return null;
+  }, [customerById, customerByName]);
+  const customerKey = useCallback((row) => {
+    const c = resolveCustomer(row);
+    if (c) return `id:${c.id}`;
+    const name = (row?.clientName || row?.customer || 'Unknown').trim() || 'Unknown';
+    return `name:${name.toLowerCase()}`;
+  }, [resolveCustomer]);
+  const customerLabel = useCallback((row) => resolveCustomer(row)?.name || row?.clientName || row?.customer || 'Unknown', [resolveCustomer]);
+  const sameCustomer = useCallback((customerId, name, c) =>
+    (customerId != null && String(customerId) === String(c.id)) ||
+    ((customerId == null) && (name || '').trim().toLowerCase() === (c.name || '').trim().toLowerCase()), []);
+
   /* Per-client P&L. Hoisted out of the tab so the export and the table are
      guaranteed to be built from the same rows. */
   const clientRows = useMemo(() => {
-    const incomeByName = {};
+    const incomeByKey = {};
+    const expenseByKey = {};
+    const labelByKey = {};
+    const touch = (key, label) => { if (!labelByKey[key]) labelByKey[key] = label; };
+
     filteredIncome.forEach(i => {
-      const name = (i.clientName || '').trim() || 'Unknown';
-      incomeByName[name] = (incomeByName[name] || 0) + serviceRowReceived(i);
+      const key = customerKey(i);
+      incomeByKey[key] = (incomeByKey[key] || 0) + serviceRowReceived(i);
+      touch(key, customerLabel(i));
     });
-    const expensesByName = {};
     filteredExpenses.forEach(e => {
-      const name = (e.clientName || '').trim();
-      if (!name) return;
-      expensesByName[name] = (expensesByName[name] || 0) + parseAmount(e.amount);
+      const key = e.customerId != null ? `id:${e.customerId}` : ((e.clientName || '').trim() ? `name:${(e.clientName || '').trim().toLowerCase()}` : null);
+      if (!key) return;
+      expenseByKey[key] = (expenseByKey[key] || 0) + parseAmount(e.amount);
+      touch(key, customerLabel(e));
     });
-    const names = [...new Set([
-      ...filteredCustomers.map(c => (c.name || '').trim()).filter(Boolean),
-      ...Object.keys(incomeByName),
-      ...Object.keys(expensesByName),
+    filteredCustomers.forEach(c => touch(`id:${c.id}`, c.name || 'Unknown'));
+
+    const keys = [...new Set([
+      ...filteredCustomers.map(c => `id:${c.id}`),
+      ...Object.keys(incomeByKey),
+      ...Object.keys(expenseByKey),
     ])];
-    return names.map(name => {
-      const inc = incomeByName[name] || 0;
-      const exp = expensesByName[name] || 0;
+
+    return keys.map(key => {
+      const inc = incomeByKey[key] || 0;
+      const exp = expenseByKey[key] || 0;
       const profit = inc - exp;
       return {
-        name,
+        name: labelByKey[key] || 'Unknown',
         income: parseFloat(inc.toFixed(2)),
         expenses: parseFloat(exp.toFixed(2)),
         profit: parseFloat(profit.toFixed(2)),
@@ -403,14 +430,13 @@ const ServiceReporting = () => {
     })
       .filter(r => r.income > 0 || r.expenses > 0)
       .sort((a, b) => b.profit - a.profit);
-  }, [filteredIncome, filteredExpenses, filteredCustomers]);
+  }, [filteredIncome, filteredExpenses, filteredCustomers, customerKey, customerLabel]);
 
   /* Customer revenue must be built from the filtered income, otherwise the
      "Revenue from Customers" card (which is date filtered) disagrees with the
      table printed directly beneath it. Income that names no known customer is
      surfaced as its own row so the column still adds up to the card. */
   const customerRows = useMemo(() => {
-    const known = new Set(filteredCustomers.map(c => (c.name || '').trim()));
     const rows = filteredCustomers.map(c => ({
       id: c.id,
       name: c.name || '',
@@ -418,14 +444,14 @@ const ServiceReporting = () => {
       email: c.email || '',
       phone: c.phone || '',
       revenue: filteredIncome
-        .filter(i => (i.clientName || '').trim() === (c.name || '').trim())
+        .filter(i => sameCustomer(i.customerId, i.clientName, c))
         .reduce((s, i) => s + serviceRowReceived(i), 0),
     }));
     const unassigned = filteredIncome
-      .filter(i => !known.has((i.clientName || '').trim()))
+      .filter(i => !resolveCustomer(i))
       .reduce((s, i) => s + serviceRowReceived(i), 0);
     return { rows, unassigned };
-  }, [filteredCustomers, filteredIncome]);
+  }, [filteredCustomers, filteredIncome, resolveCustomer, sameCustomer]);
 
   const customerRevenueTotal = customerRows.rows.reduce((s, r) => s + r.revenue, 0) + customerRows.unassigned;
 
@@ -475,14 +501,19 @@ const ServiceReporting = () => {
   const platformPieData = platformEntries.map(([name, value]) => ({ name, value: parseFloat(value.toFixed(2)) }));
 
   const clientRevenue = {};
+  const clientLabel = {};
   filteredIncome.forEach(i => {
-    const name = i.clientName || 'Unknown';
-    clientRevenue[name] = (clientRevenue[name] || 0) + (parseFloat(i.netAmount || i.amount) || 0);
+    const key = customerKey(i);
+    clientRevenue[key] = (clientRevenue[key] || 0) + (parseFloat(i.netAmount || i.amount) || 0);
+    if (!clientLabel[key]) clientLabel[key] = customerLabel(i);
   });
   const topClientsData = Object.entries(clientRevenue)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
-    .map(([name, revenue]) => ({ name: name.length > 14 ? name.slice(0, 12) + '..' : name, revenue: parseFloat(revenue.toFixed(2)) }));
+    .map(([key, revenue]) => {
+      const name = clientLabel[key] || 'Unknown';
+      return { name: name.length > 14 ? name.slice(0, 12) + '..' : name, revenue: parseFloat(revenue.toFixed(2)) };
+    });
 
   const expenseCategories = {};
   filteredExpenses.forEach(e => {
@@ -570,7 +601,7 @@ const ServiceReporting = () => {
     email: c.email,
     phone: c.phone,
     revenue: c.revenue.toFixed(2),
-    invoices: String(invoices.filter(inv => (inv.customer || '').trim() === c.name.trim()).length),
+    invoices: String(invoices.filter(inv => sameCustomer(inv.customerId, inv.customer, c)).length),
   })), {
     name: 'Name', company: 'Company', email: 'Email', phone: 'Phone',
     revenue: 'Revenue Received', invoices: 'Invoices',

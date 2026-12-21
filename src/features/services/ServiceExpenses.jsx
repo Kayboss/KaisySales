@@ -432,7 +432,7 @@ const ServiceExpenses = () => {
   const [newCatName, setNewCatName] = useState('');
   const [form, setForm] = useState({
     title: '', amount: '', category: 'SaaS & Subscriptions', date: new Date().toISOString().split('T')[0],
-    subcategory: 'general', vendor: '', renewalDate: '', isAsset: false, assetLifetime: '', transactionFee: '', clientName: '',
+    subcategory: 'general', vendor: '', renewalDate: '', isAsset: false, assetLifetime: '', transactionFee: '', clientName: '', customerId: null,
   });
 
   const load = async () => {
@@ -483,6 +483,7 @@ const ServiceExpenses = () => {
       asset_lifetime_years: form.isAsset ? parseInt(form.assetLifetime) || null : null,
       transaction_fee: fee,
       client_name: form.clientName || '',
+      customer_id: form.customerId || null,
     };
     try {
       if (editId) {
@@ -782,9 +783,15 @@ const ServiceExpenses = () => {
           <Label>Title *</Label>
           <Input required value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Adobe Creative Cloud" autoFocus />
           <Label>Client (for per-client P&L)</Label>
-          <Select value={form.clientName} onChange={e => setForm(f => ({ ...f, clientName: e.target.value }))}>
+          <Select
+            value={form.customerId ? String(form.customerId) : ''}
+            onChange={e => {
+              const selected = customers.find(c => String(c.id) === e.target.value);
+              setForm(f => ({ ...f, clientName: selected?.name || '', customerId: selected?.id || null }));
+            }}
+          >
             <option value="">— General / Not attributed —</option>
-            {customers.map(c => <option key={c.id} value={c.name}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
+            {customers.map(c => <option key={c.id} value={String(c.id)}>{c.name}{c.company ? ` (${c.company})` : ''}</option>)}
           </Select>
           <FormRow>
             <div>
